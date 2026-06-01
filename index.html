@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Заказы DAAM</title>
+    <!-- Подключаем Телеграм -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: #f5f5f5;
+        padding: 15px;
+        margin: 0;
+        color: #333;
+      }
+      .block {
+        background: white;
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 15px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+      label {
+        font-weight: bold;
+        display: block;
+        margin-bottom: 5px;
+      }
+      select,
+      input {
+        width: 100%;
+        padding: 10px;
+        box-sizing: border-box;
+        border-radius: 5px;
+        border: 1px solid #ccc;
+        font-size: 16px;
+      }
+
+      /* Стили для списка товаров с плюсами и минусами */
+      .product-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 0;
+        border-bottom: 1px solid #eee;
+      }
+      .product-name {
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .counter {
+        display: flex;
+        align-items: center;
+      }
+      .btn-count {
+        background: #0088cc;
+        color: white;
+        border: none;
+        width: 35px;
+        height: 35px;
+        border-radius: 5px;
+        font-size: 20px;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      .btn-count:active {
+        background: #006699;
+      }
+      .count-value {
+        margin: 0 15px;
+        font-size: 18px;
+        font-weight: bold;
+        min-width: 20px;
+        text-align: center;
+      }
+
+      .btn-submit {
+        background: #4caf50;
+        color: white;
+        border: none;
+        width: 100%;
+        padding: 15px;
+        border-radius: 8px;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+        margin-top: 10px;
+      }
+      .btn-submit:active {
+        background: #43a047;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- БЛОК 1: КУДА И КОМУ -->
+    <div class="block">
+      <label for="market">Выберите базар:</label>
+      <select id="market">
+        <option value="Подвал">Подвал</option>
+        <option value="Ала-Арча">Ала-Арча</option>
+        <option value="Зеленка">Зеленка</option>
+        <option value="Берекет">Берекет</option>
+      </select>
+      <br /><br />
+      <label for="customer">Имя покупателя:</label>
+      <input type="text" id="customer" placeholder="Например: Чынара" />
+      <br /><br />
+      <label for="payment">Тип оплаты:</label>
+      <select id="payment">
+        <option value="Оплачено">Оплачено</option>
+        <option value="В долг">В долг</option>
+      </select>
+    </div>
+
+    <!-- БЛОК 2: ТОВАРЫ (ПЛЮСЫ И МИНУСЫ) -->
+    <div class="block">
+      <label>Выберите количество коробок:</label>
+      <div id="products-list"></div>
+    </div>
+
+    <!-- КНОПКА ОТПРАВКИ -->
+    <button class="btn-submit" onclick="sendOrder()">ОФОРМИТЬ ЗАКАЗ</button>
+
+    <script>
+      const tg = window.Telegram.WebApp;
+      tg.expand(); // Раскрываем приложение на весь экран телефона
+
+      // Список ваших товаров строго по прайсу
+      const products = [
+        "Вечерний Бишкек",
+        "Кара-кум узкий",
+        "Кара-кум круглый",
+        "Токоч",
+        "Токоч маленький",
+        "Комплимент",
+        "Комплимент маленький",
+        "Лепесток",
+        "Кочевники",
+        "Мамалак",
+        "Гармония",
+        "Элдик",
+        "Сахарок",
+      ];
+
+      // Объект, где будем хранить количество выбранного товара
+      const orderItems = {};
+      products.forEach((p) => (orderItems[p] = 0));
+
+      // Рисуем список товаров на экране
+      const listContainer = document.getElementById("products-list");
+      products.forEach((p) => {
+        const row = document.createElement("div");
+        row.className = "product-row";
+        row.innerHTML = `
+                <div class="product-name">${p}</div>
+                <div class="counter">
+                    <button class="btn-count" onclick="changeCount('${p}', -1)">-</button>
+                    <span class="count-value" id="count-${p}">0</span>
+                    <button class="btn-count" onclick="changeCount('${p}', 1)">+</button>
+                </div>
+            `;
+        listContainer.appendChild(row);
+      });
+
+      // Функция изменения количества при нажатии на + или -
+      function changeCount(product, val) {
+        let current = orderItems[product];
+        current += val;
+        if (current < 0) current = 0; // Чтобы не уйти в минус
+        orderItems[product] = current;
+        document.getElementById(`count-${product}`).innerText = current;
+      }
+
+      // Функция сбора данных и отправки на бэкенд
+      function sendOrder() {
+        const customerName = document.getElementById("customer").value.trim();
+        if (!customerName) {
+          alert("Пожалуйста, введите имя покупателя!");
+          return;
+        }
+
+        // Собираем только те товары, где количество больше нуля
+        const chosenItems = [];
+        for (let p in orderItems) {
+          if (orderItems[p] > 0) {
+            chosenItems.push({ product: p, count: orderItems[p] });
+          }
+        }
+
+        if (chosenItems.length === 0) {
+          alert("Вы не выбрали ни одного товара!");
+          return;
+        }
+
+        // Формируем финальный пакет данных
+        const finalData = {
+          market: document.getElementById("market").value,
+          customer: customerName,
+          payment: document.getElementById("payment").value,
+          items: chosenItems,
+        };
+
+        // !!! ОТПРАВКА НА ВАШ БЭКЕНД !!!
+        // Замените адрес ниже на адрес вашего запущенного сервера (например, на Render или Vercel)
+        fetch("https://eldik-backend.onrender.com", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(finalData),
+        })
+          .then((response) => {
+            if (response.ok) {
+              alert("Заказ успешно сохранен!");
+              tg.close(); // Закрываем окно внутри телеграма
+            } else {
+              alert("Ошибка при сохранении заказа.");
+            }
+          })
+          .catch((err) => {
+            alert("Ошибка сети: " + err);
+          });
+      }
+    </script>
+  </body>
+</html>
